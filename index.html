@@ -1,0 +1,1115 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#09090b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SquareMotion" />
+  <title>SquareMotion Studio — 2000×2000 Slideshow Maker</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- React & Babel Standalone agar bisa langsung dijalankan tanpa build tool -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <style>
+    /* Custom scrollbar untuk tampilan dark mode ala video editor */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #18181b; }
+    ::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #52525b; }
+  </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 antialiased selection:bg-indigo-500/30">
+  <div id="root"></div>
+
+  <!-- Inisialisasi Manifest Dinamis, Ikon 192x192 & 512x512, serta Service Worker Offline -->
+  <script>
+    (function initPWA() {
+      // 1. Buat ikon aplikasi standar PWA (192x192 & 512x512 PNG) via Canvas
+      function generateAppIcon(size) {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return '';
+
+        const radius = size * 0.22;
+        const grad = ctx.createLinearGradient(0, 0, size, size);
+        grad.addColorStop(0, '#4f46e5');
+        grad.addColorStop(1, '#7c3aed');
+
+        ctx.beginPath();
+        ctx.moveTo(radius, 0);
+        ctx.lineTo(size - radius, 0);
+        ctx.quadraticCurveTo(size, 0, size, radius);
+        ctx.lineTo(size, size - radius);
+        ctx.quadraticCurveTo(size, size, size - radius, size);
+        ctx.lineTo(radius, size);
+        ctx.quadraticCurveTo(0, size, 0, size - radius);
+        ctx.lineTo(0, radius);
+        ctx.quadraticCurveTo(0, 0, radius, 0);
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        const pad = size * 0.24;
+        const box = size - pad * 2;
+        ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+        ctx.lineWidth = Math.max(4, size * 0.045);
+        ctx.strokeRect(pad, pad, box, box);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        const cx = size * 0.52;
+        const cy = size * 0.5;
+        const r = size * 0.14;
+        ctx.moveTo(cx - r * 0.7, cy - r);
+        ctx.lineTo(cx + r * 1.1, cy);
+        ctx.lineTo(cx - r * 0.7, cy + r);
+        ctx.closePath();
+        ctx.fill();
+
+        return canvas.toDataURL('image/png');
+      }
+
+      const icon192 = generateAppIcon(192);
+      const icon512 = generateAppIcon(512);
+
+      // Pasang Apple Touch Icon & Favicon
+      const appleIcon = document.createElement('link');
+      appleIcon.rel = 'apple-touch-icon';
+      appleIcon.href = icon192;
+      document.head.appendChild(appleIcon);
+
+      const favIcon = document.createElement('link');
+      favIcon.rel = 'icon';
+      favIcon.type = 'image/png';
+      favIcon.href = icon192;
+      document.head.appendChild(favIcon);
+
+      // 2. Pasang Web App Manifest agar browser memunculkan prompt "Install App"
+      const manifestData = {
+        name: 'SquareMotion Studio - 2000x2000 Slideshow Maker',
+        short_name: 'SquareMotion',
+        description: 'Aplikasi pembuat video slideshow animasi persegi 2000x2000px offline.',
+        start_url: window.location.href,
+        display: 'standalone',
+        orientation: 'any',
+        background_color: '#09090b',
+        theme_color: '#4f46e5',
+        icons: [
+          { src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+          { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+        ]
+      };
+
+      const manifestBlob = new Blob([JSON.stringify(manifestData)], {
+        type: 'application/manifest+json'
+      });
+      const manifestLink = document.createElement('link');
+      manifestLink.rel = 'manifest';
+      manifestLink.href = URL.createObjectURL(manifestBlob);
+      document.head.appendChild(manifestLink);
+
+      // 3. Registrasi Service Worker (sw.js jika tersedia, atau fallback inline cache)
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(() => {
+            const swInline = `
+              const CACHE_NAME = 'squaremotion-html-v1';
+              const URLS = [
+                self.location.href,
+                'https://cdn.tailwindcss.com',
+                'https://unpkg.com/react@18/umd/react.production.min.js',
+                'https://unpkg.com/react-dom@18/umd/react-dom.production.min.js',
+                'https://unpkg.com/@babel/standalone/babel.min.js',
+                'https://esm.sh/mp4-muxer@5.1.3'
+              ];
+              self.addEventListener('install', (e) => {
+                e.waitUntil(
+                  caches.open(CACHE_NAME).then((cache) =>
+                    Promise.allSettled(URLS.map((u) => fetch(u).then((r) => r.ok && cache.put(u, r)).catch(() => {})))
+                  )
+                );
+                self.skipWaiting();
+              });
+              self.addEventListener('activate', (e) => {
+                e.waitUntil(self.clients.claim());
+              });
+              self.addEventListener('fetch', (e) => {
+                if (e.request.method !== 'GET') return;
+                e.respondWith(
+                  caches.match(e.request).then((cached) =>
+                    cached || fetch(e.request).then((res) => {
+                      if (res && res.ok) {
+                        const copy = res.clone();
+                        caches.open(CACHE_NAME).then((c) => c.put(e.request, copy));
+                      }
+                      return res;
+                    }).catch(() => cached)
+                  )
+                );
+              });
+            `;
+            const swBlob = new Blob([swInline], { type: 'application/javascript' });
+            navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+          });
+        });
+      }
+    })();
+  </script>
+
+  <!-- Kode Aplikasi React Lengkap -->
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useCallback } = React;
+
+    // Komponen Ikon SVG Ringan agar 100% mandiri tanpa ketergantungan eksternal
+    const Icon = ({ path, className = "w-4 h-4" }) => (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+        {path}
+      </svg>
+    );
+
+    const Icons = {
+      Film: (p) => <Icon {...p} path={<><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18M3 7.5h4M3 12h18M3 16.5h4M17 3v18M17 7.5h4M17 16.5h4"/></>} />,
+      Smartphone: (p) => <Icon {...p} path={<><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></>} />,
+      Download: (p) => <Icon {...p} path={<><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></>} />,
+      Upload: (p) => <Icon {...p} path={<><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></>} />,
+      Plus: (p) => <Icon {...p} path={<><path d="M5 12h14"/><path d="M12 5v14"/></>} />,
+      Image: (p) => <Icon {...p} path={<><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></>} />,
+      Sliders: (p) => <Icon {...p} path={<><line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/><line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/><line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/><line x1="2" x2="6" y1="14" y2="14"/><line x1="10" x2="14" y1="8" y2="8"/><line x1="18" x2="22" y1="16" y2="16"/></>} />,
+      Layers: (p) => <Icon {...p} path={<><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></>} />,
+      Type: (p) => <Icon {...p} path={<><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" x2="15" y1="20" y2="20"/><line x1="12" x2="12" y1="4" y2="20"/></>} />,
+      Play: (p) => <Icon {...p} path={<polygon points="5 3 19 12 5 21 5 3" fill="currentColor"/>} />,
+      Pause: (p) => <Icon {...p} path={<><rect x="6" y="4" width="4" height="16" fill="currentColor"/><rect x="14" y="4" width="4" height="16" fill="currentColor"/></>} />,
+      RotateCcw: (p) => <Icon {...p} path={<><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></>} />,
+      ArrowUp: (p) => <Icon {...p} path={<><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></>} />,
+      ArrowDown: (p) => <Icon {...p} path={<><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></>} />,
+      Trash: (p) => <Icon {...p} path={<><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></>} />,
+      Grip: (p) => <Icon {...p} path={<><circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/></>} />,
+      Check: (p) => <Icon {...p} path={<><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></>} />,
+      WifiOff: (p) => <Icon {...p} path={<><line x1="2" x2="22" y1="2" y2="22"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M2 8.82a15 15 0 0 1 4.17-2.65"/><path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"/><path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"/><path d="M5 13a10 10 0 0 1 5.24-2.76"/><line x1="12" x2="12.01" y1="20" y2="20"/></>} />
+    };
+
+    const CANVAS_SIZE = 2000;
+    const EXPORT_FPS = 30;
+
+    const naturalSortFiles = (filesArray) => {
+      const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+      return [...filesArray].sort((a, b) => collator.compare(a.name, b.name));
+    };
+
+    const loadImageElement = (url) =>
+      new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = url;
+      });
+
+    const renderFrameToContext = ({
+      ctx, width, height, slides, currentTime, slideDuration,
+      transitionType, transitionDuration, bgType, customBgImg,
+      paddingPercent, logoType, logoText, logoTextColor, logoImg, logoSize
+    }) => {
+      ctx.clearRect(0, 0, width, height);
+
+      if (bgType === 'white') {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, width, height);
+      } else if (bgType === 'checkerboard') {
+        const tileSize = 40;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, width, height);
+        ctx.fillStyle = '#E5E7EB';
+        for (let y = 0; y < height; y += tileSize) {
+          for (let x = 0; x < width; x += tileSize) {
+            if (((x / tileSize) + (y / tileSize)) % 2 === 1) {
+              ctx.fillRect(x, y, tileSize, tileSize);
+            }
+          }
+        }
+      } else if (bgType === 'custom' && customBgImg) {
+        const imgRatio = customBgImg.naturalWidth / customBgImg.naturalHeight;
+        const canvasRatio = width / height;
+        let drawW = width, drawH = height, offsetX = 0, offsetY = 0;
+        if (imgRatio > canvasRatio) {
+          drawW = height * imgRatio;
+          offsetX = (width - drawW) / 2;
+        } else {
+          drawH = width / imgRatio;
+          offsetY = (height - drawH) / 2;
+        }
+        ctx.drawImage(customBgImg, offsetX, offsetY, drawW, drawH);
+      } else {
+        ctx.fillStyle = '#18181B';
+        ctx.fillRect(0, 0, width, height);
+      }
+
+      if (!slides || slides.length === 0) return;
+
+      const totalDuration = slides.length * slideDuration;
+      const clampedTime = Math.max(0, Math.min(currentTime, totalDuration - 0.0001));
+      const currentIndex = Math.min(Math.floor(clampedTime / slideDuration), slides.length - 1);
+      const timeInSlide = clampedTime - currentIndex * slideDuration;
+
+      const drawContainedSlide = (img, alpha = 1) => {
+        if (!img) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const scaleArea = paddingPercent / 100;
+        const maxW = width * scaleArea;
+        const maxH = height * scaleArea;
+        const imgRatio = img.naturalWidth / img.naturalHeight;
+        let drawW = maxW, drawH = maxH;
+        if (imgRatio > 1) drawH = maxW / imgRatio;
+        else drawW = maxH * imgRatio;
+        ctx.drawImage(img, (width - drawW) / 2, (height - drawH) / 2, drawW, drawH);
+        ctx.restore();
+      };
+
+      const currentSlide = slides[currentIndex];
+      const effectiveFade = Math.min(transitionDuration, slideDuration * 0.45);
+
+      if (transitionType === 'crossfade' && effectiveFade > 0 && timeInSlide < effectiveFade && currentIndex > 0) {
+        const prevSlide = slides[currentIndex - 1];
+        const progress = timeInSlide / effectiveFade;
+        const eased = progress * progress * (3 - 2 * progress);
+        drawContainedSlide(prevSlide.imgElement, 1);
+        drawContainedSlide(currentSlide.imgElement, eased);
+      } else {
+        drawContainedSlide(currentSlide.imgElement, 1);
+      }
+
+      // Logo / Watermark di pojok kiri atas
+      if (logoType === 'text' && logoText && logoText.trim() !== '') {
+        ctx.save();
+        const margin = Math.round(width * 0.04);
+        const fontSize = Math.round(width * (logoSize / 100) * 0.35);
+        ctx.font = `700 ${fontSize}px Inter, system-ui, -apple-system, sans-serif`;
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+        ctx.shadowBlur = Math.round(fontSize * 0.25);
+        ctx.shadowOffsetY = Math.round(fontSize * 0.08);
+        ctx.fillStyle = logoTextColor || '#FFFFFF';
+        ctx.fillText(logoText.trim(), margin, margin);
+        ctx.restore();
+      } else if (logoType === 'image' && logoImg) {
+        ctx.save();
+        const margin = Math.round(width * 0.04);
+        const targetMaxDim = width * (logoSize / 100);
+        const ratio = logoImg.naturalWidth / logoImg.naturalHeight;
+        let drawW = targetMaxDim, drawH = targetMaxDim;
+        if (ratio > 1) drawH = targetMaxDim / ratio;
+        else drawW = targetMaxDim * ratio;
+        ctx.drawImage(logoImg, margin, margin, drawW, drawH);
+        ctx.restore();
+      }
+    };
+
+    function App() {
+      const [slides, setSlides] = useState([]);
+      const [isDraggingOver, setIsDraggingOver] = useState(false);
+      const [draggedIndex, setDraggedIndex] = useState(null);
+
+      const [bgType, setBgType] = useState('white');
+      const [customBgUrl, setCustomBgUrl] = useState(null);
+      const [customBgImg, setCustomBgImg] = useState(null);
+
+      const [slideDuration, setSlideDuration] = useState(1.2);
+      const [transitionType, setTransitionType] = useState('crossfade');
+      const [transitionDuration, setTransitionDuration] = useState(0.35);
+      const [paddingPercent, setPaddingPercent] = useState(92);
+
+      const [logoType, setLogoType] = useState('none');
+      const [logoText, setLogoText] = useState('');
+      const [logoTextColor, setLogoTextColor] = useState('#18181B');
+      const [logoUrl, setLogoUrl] = useState(null);
+      const [logoImg, setLogoImg] = useState(null);
+      const [logoSize, setLogoSize] = useState(14);
+
+      const [isPlaying, setIsPlaying] = useState(false);
+      const [currentTime, setCurrentTime] = useState(0);
+
+      const [isExporting, setIsExporting] = useState(false);
+      const [exportProgress, setExportProgress] = useState(0);
+      const [exportStatusText, setExportStatusText] = useState('');
+      const [toast, setToast] = useState(null);
+
+      // State PWA Install Prompt
+      const [deferredPrompt, setDeferredPrompt] = useState(null);
+      const [isInstalled, setIsInstalled] = useState(false);
+      const [isOffline, setIsOffline] = useState(!navigator.onLine);
+      const [showInstallModal, setShowInstallModal] = useState(false);
+
+      const canvasRef = useRef(null);
+      const fileInputRef = useRef(null);
+      const bgInputRef = useRef(null);
+      const logoInputRef = useRef(null);
+      const animFrameRef = useRef(null);
+      const lastTimestampRef = useRef(null);
+
+      const totalDuration = slides.length * slideDuration;
+
+      const notify = useCallback((type, msg) => {
+        setToast({ type, msg });
+        setTimeout(() => setToast((prev) => (prev?.msg === msg ? null : prev)), 4000);
+      }, []);
+
+      useEffect(() => {
+        if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone) {
+          setIsInstalled(true);
+        }
+
+        const onOnline = () => setIsOffline(false);
+        const onOffline = () => setIsOffline(true);
+        const onBeforeInstall = (e) => {
+          e.preventDefault();
+          setDeferredPrompt(e);
+        };
+        const onAppInstalled = () => {
+          setDeferredPrompt(null);
+          setIsInstalled(true);
+          notify('success', 'Aplikasi berhasil diinstal ke layar utama!');
+        };
+
+        window.addEventListener('online', onOnline);
+        window.addEventListener('offline', onOffline);
+        window.addEventListener('beforeinstallprompt', onBeforeInstall);
+        window.addEventListener('appinstalled', onAppInstalled);
+
+        return () => {
+          window.removeEventListener('online', onOnline);
+          window.removeEventListener('offline', onOffline);
+          window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+          window.removeEventListener('appinstalled', onAppInstalled);
+        };
+      }, [notify]);
+
+      const handleInstallClick = async () => {
+        if (deferredPrompt) {
+          deferredPrompt.prompt();
+          const { outcome } = await deferredPrompt.userChoice;
+          if (outcome === 'accepted') setDeferredPrompt(null);
+        } else {
+          setShowInstallModal(true);
+        }
+      };
+
+      const handleFilesAdded = async (fileList) => {
+        const valid = Array.from(fileList).filter((f) =>
+          ['image/jpeg', 'image/png', 'image/webp'].includes(f.type)
+        );
+        if (!valid.length) {
+          notify('error', 'Gunakan gambar format JPG, PNG, atau WEBP.');
+          return;
+        }
+        const sorted = naturalSortFiles(valid);
+        try {
+          const loaded = await Promise.all(
+            sorted.map(async (file, idx) => {
+              const url = URL.createObjectURL(file);
+              const imgElement = await loadImageElement(url);
+              return {
+                id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+                name: file.name,
+                url,
+                imgElement
+              };
+            })
+          );
+          setSlides((prev) => {
+            const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+            return [...prev, ...loaded].sort((a, b) => collator.compare(a.name, b.name));
+          });
+          setCurrentTime(0);
+          notify('success', `${loaded.length} gambar ditambahkan.`);
+        } catch {
+          notify('error', 'Gagal memuat gambar.');
+        }
+      };
+
+      const handleCustomBgUpload = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const url = URL.createObjectURL(file);
+          const img = await loadImageElement(url);
+          if (customBgUrl) URL.revokeObjectURL(customBgUrl);
+          setCustomBgUrl(url);
+          setCustomBgImg(img);
+          setBgType('custom');
+        } catch {
+          notify('error', 'Gagal memuat background.');
+        }
+        e.target.value = '';
+      };
+
+      const handleLogoUpload = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const url = URL.createObjectURL(file);
+          const img = await loadImageElement(url);
+          if (logoUrl) URL.revokeObjectURL(logoUrl);
+          setLogoUrl(url);
+          setLogoImg(img);
+          setLogoType('image');
+        } catch {
+          notify('error', 'Gagal memuat logo.');
+        }
+        e.target.value = '';
+      };
+
+      const moveSlide = (from, to) => {
+        if (to < 0 || to >= slides.length || from === to) return;
+        setSlides((prev) => {
+          const arr = [...prev];
+          const [item] = arr.splice(from, 1);
+          arr.splice(to, 0, item);
+          return arr;
+        });
+      };
+
+      const removeSlide = (id) => {
+        setSlides((prev) => {
+          const target = prev.find((s) => s.id === id);
+          if (target) URL.revokeObjectURL(target.url);
+          const next = prev.filter((s) => s.id !== id);
+          if (!next.length) {
+            setIsPlaying(false);
+            setCurrentTime(0);
+          }
+          return next;
+        });
+      };
+
+      useEffect(() => {
+        if (!isPlaying || slides.length === 0) {
+          lastTimestampRef.current = null;
+          if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
+          return;
+        }
+        const loop = (ts) => {
+          if (!lastTimestampRef.current) lastTimestampRef.current = ts;
+          const dt = (ts - lastTimestampRef.current) / 1000;
+          lastTimestampRef.current = ts;
+          setCurrentTime((prev) => (prev + dt) % totalDuration);
+          animFrameRef.current = requestAnimationFrame(loop);
+        };
+        animFrameRef.current = requestAnimationFrame(loop);
+        return () => cancelAnimationFrame(animFrameRef.current);
+      }, [isPlaying, slides.length, totalDuration]);
+
+      useEffect(() => {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        renderFrameToContext({
+          ctx, width: CANVAS_SIZE, height: CANVAS_SIZE, slides, currentTime,
+          slideDuration, transitionType, transitionDuration, bgType, customBgImg,
+          paddingPercent, logoType, logoText, logoTextColor, logoImg, logoSize
+        });
+      }, [
+        slides, currentTime, slideDuration, transitionType, transitionDuration,
+        bgType, customBgImg, paddingPercent, logoType, logoText, logoTextColor, logoImg, logoSize
+      ]);
+
+      const handleExportMp4 = async () => {
+        if (!slides.length) return;
+        if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') {
+          notify('error', 'Browser belum mendukung WebCodecs API. Gunakan Chrome/Edge terbaru.');
+          return;
+        }
+
+        setIsPlaying(false);
+        setIsExporting(true);
+        setExportProgress(1);
+        setExportStatusText('Menyiapkan encoder 2000×2000px...');
+
+        try {
+          const { Muxer, ArrayBufferTarget } = await import('https://esm.sh/mp4-muxer@5.1.3');
+          const target = new ArrayBufferTarget();
+          const muxer = new Muxer({
+            target,
+            video: { codec: 'avc', width: CANVAS_SIZE, height: CANVAS_SIZE },
+            fastStart: 'in-memory'
+          });
+
+          const codecs = ['avc1.640033', 'avc1.4d0033', 'avc1.420033', 'avc1.640034'];
+          let selectedCodec = null;
+          for (const c of codecs) {
+            const sup = await VideoEncoder.isConfigSupported({
+              codec: c, width: CANVAS_SIZE, height: CANVAS_SIZE, bitrate: 16_000_000, framerate: EXPORT_FPS
+            });
+            if (sup.supported) { selectedCodec = c; break; }
+          }
+          if (!selectedCodec) throw new Error('Perangkat tidak mendukung encoding H.264 2000×2000.');
+
+          let encoderErr = null;
+          const encoder = new VideoEncoder({
+            output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+            error: (e) => { encoderErr = e; }
+          });
+
+          encoder.configure({
+            codec: selectedCodec, width: CANVAS_SIZE, height: CANVAS_SIZE, bitrate: 16_000_000, framerate: EXPORT_FPS
+          });
+
+          const offscreen = document.createElement('canvas');
+          offscreen.width = CANVAS_SIZE;
+          offscreen.height = CANVAS_SIZE;
+          const ctx = offscreen.getContext('2d', { alpha: false });
+
+          const totalFrames = Math.max(1, Math.ceil(totalDuration * EXPORT_FPS));
+          const frameMicros = Math.round(1_000_000 / EXPORT_FPS);
+
+          for (let i = 0; i < totalFrames; i++) {
+            if (encoderErr) throw encoderErr;
+            renderFrameToContext({
+              ctx, width: CANVAS_SIZE, height: CANVAS_SIZE, slides,
+              currentTime: i / EXPORT_FPS, slideDuration, transitionType,
+              transitionDuration, bgType, customBgImg, paddingPercent,
+              logoType, logoText, logoTextColor, logoImg, logoSize
+            });
+
+            const frame = new VideoFrame(offscreen, { timestamp: i * frameMicros, duration: frameMicros });
+            encoder.encode(frame, { keyFrame: i % (EXPORT_FPS * 2) === 0 });
+            frame.close();
+
+            if (encoder.encodeQueueSize > 8) await encoder.flush();
+            setExportProgress(Math.round(((i + 1) / totalFrames) * 95));
+            setExportStatusText(`Merender frame ${i + 1} / ${totalFrames}...`);
+            if (i % 3 === 0) await new Promise((r) => setTimeout(r, 0));
+          }
+
+          setExportStatusText('Menyusun file MP4...');
+          setExportProgress(98);
+          await encoder.flush();
+          encoder.close();
+          muxer.finalize();
+
+          const blob = new Blob([target.buffer], { type: 'video/mp4' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `square-slideshow-2000x2000-${Date.now()}.mp4`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+          notify('success', 'Video MP4 2000×2000px berhasil diunduh!');
+        } catch (err) {
+          notify('error', `Gagal export: ${err.message || 'Kesalahan rendering'}`);
+        } finally {
+          setIsExporting(false);
+          setExportProgress(0);
+          setExportStatusText('');
+        }
+      };
+
+      const activeSlideIndex = slides.length > 0 ? Math.min(Math.floor(currentTime / slideDuration), slides.length - 1) : -1;
+
+      return (
+        <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col">
+          {/* Header */}
+          <header className="h-14 border-b border-zinc-800/90 bg-zinc-900/90 backdrop-blur-md px-4 flex items-center justify-between shrink-0 z-20">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-md shadow-indigo-500/20">
+                <Icons.Film className="w-4 h-4 text-white" />
+              </div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-sm font-bold tracking-tight text-white">SquareMotion Studio</h1>
+                <span className="hidden sm:inline-block text-[11px] font-mono text-zinc-400 bg-zinc-800/80 px-2 py-0.5 rounded border border-zinc-700/60">
+                  2000×2000 PX
+                </span>
+                {isOffline ? (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-medium text-amber-300 bg-amber-950/70 px-2 py-0.5 rounded border border-amber-700/60">
+                    <Icons.WifiOff className="w-3 h-3" /> Offline
+                  </span>
+                ) : (
+                  <span className="hidden md:inline-flex items-center gap-1 text-[10px] font-medium text-emerald-300 bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-700/50">
+                    <Icons.Check className="w-3 h-3" /> Offline Ready
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {!isInstalled && (
+                <button
+                  onClick={handleInstallClick}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-800 hover:bg-zinc-700 text-indigo-300 border border-indigo-500/40 transition-all cursor-pointer"
+                >
+                  <Icons.Smartphone className="w-3.5 h-3.5" />
+                  <span>Install App</span>
+                </button>
+              )}
+
+              <button
+                onClick={handleExportMp4}
+                disabled={slides.length === 0 || isExporting}
+                className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  slides.length === 0 || isExporting
+                    ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
+                    : 'bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white shadow-md shadow-indigo-600/25'
+                }`}
+              >
+                <Icons.Download className="w-3.5 h-3.5" />
+                <span>{isExporting ? `Rendering ${exportProgress}%` : 'Export MP4'}</span>
+              </button>
+            </div>
+          </header>
+
+          {/* Progress Bar Export */}
+          {isExporting && (
+            <div className="bg-zinc-900 border-b border-zinc-800 px-4 py-1.5 flex items-center gap-3 shrink-0">
+              <div className="flex-1 h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+                <div className="h-full bg-indigo-500 transition-all duration-150" style={{ width: `${exportProgress}%` }} />
+              </div>
+              <span className="text-[11px] text-zinc-400 font-mono shrink-0">{exportStatusText}</span>
+            </div>
+          )}
+
+          {/* Toast Notifikasi */}
+          {toast && (
+            <div className={`fixed bottom-5 right-5 z-50 px-3.5 py-2.5 rounded-xl border shadow-2xl text-xs font-medium ${
+              toast.type === 'error' ? 'bg-red-950/95 border-red-800 text-red-200' : 'bg-emerald-950/95 border-emerald-800 text-emerald-200'
+            }`}>
+              {toast.msg}
+            </div>
+          )}
+
+          {/* Modal Panduan Install Manual (jika browser seperti Safari iOS tidak memunculkan prompt otomatis) */}
+          {showInstallModal && (
+            <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setShowInstallModal(false)}>
+              <div className="bg-zinc-900 border border-zinc-800 rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400">
+                    <Icons.Smartphone className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-white">Install SquareMotion Studio</h3>
+                    <p className="text-[11px] text-zinc-400">Jalankan seperti aplikasi native & 100% offline</p>
+                  </div>
+                </div>
+                <div className="space-y-2 text-xs text-zinc-300 bg-zinc-950/70 p-3.5 rounded-xl border border-zinc-800/80">
+                  <p><strong className="text-indigo-400">Chrome / Edge (Laptop/Android):</strong> Klik ikon <em>Install</em> di sebelah kanan address bar browser atau menu titik tiga &rarr; <strong>Install app</strong>.</p>
+                  <p><strong className="text-indigo-400">Safari (iPhone/iPad):</strong> Tekan tombol <strong>Share</strong> di bawah layar &rarr; pilih <strong>Add to Home Screen</strong>.</p>
+                  <p className="text-[11px] text-zinc-500 pt-1">*Catatan: Pastikan file HTML ini dibuka melalui server lokal (localhost) atau HTTPS agar fitur instalasi PWA browser aktif.</p>
+                </div>
+                <button
+                  onClick={() => setShowInstallModal(false)}
+                  className="w-full py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold cursor-pointer"
+                >
+                  Mengerti
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Workspace Utama */}
+          <div className="flex-1 flex flex-col xl:flex-row overflow-hidden">
+            {/* Panel Kontrol Kiri (File di Kiri | Pengaturan di Kanan) */}
+            <div className="w-full xl:w-[600px] 2xl:w-[650px] bg-zinc-900/60 border-b xl:border-b-0 xl:border-r border-zinc-800/80 grid grid-cols-1 md:grid-cols-2 shrink-0 xl:h-[calc(100vh-3.5rem)]">
+              {/* Sub-Kolom File */}
+              <aside className="border-b md:border-b-0 md:border-r border-zinc-800/80 flex flex-col max-h-[340px] md:max-h-none md:h-full overflow-hidden">
+                <div className="h-11 px-3.5 border-b border-zinc-800/80 flex items-center justify-between shrink-0">
+                  <h2 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
+                    <Icons.Image className="w-3.5 h-3.5 text-indigo-400" />
+                    FILE ({slides.length})
+                  </h2>
+                  <div className="flex items-center gap-2">
+                    {slides.length > 0 && (
+                      <button
+                        onClick={() => {
+                          slides.forEach((s) => URL.revokeObjectURL(s.url));
+                          setSlides([]);
+                          setIsPlaying(false);
+                          setCurrentTime(0);
+                        }}
+                        className="text-[11px] text-zinc-500 hover:text-red-400 cursor-pointer"
+                      >
+                        Reset
+                      </button>
+                    )}
+                    <button
+                      onClick={() => fileInputRef.current?.click()}
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 text-[11px] font-medium cursor-pointer"
+                    >
+                      <Icons.Plus className="w-3 h-3" />
+                      <span>Tambah</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div
+                  onDragOver={(e) => { e.preventDefault(); setIsDraggingOver(true); }}
+                  onDragLeave={() => setIsDraggingOver(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDraggingOver(false);
+                    if (e.dataTransfer.files?.length) handleFilesAdded(e.dataTransfer.files);
+                  }}
+                  className={`flex-1 overflow-y-auto p-3.5 space-y-2.5 ${isDraggingOver ? 'bg-indigo-500/10' : ''}`}
+                >
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={(e) => {
+                      if (e.target.files?.length) {
+                        handleFilesAdded(e.target.files);
+                        e.target.value = '';
+                      }
+                    }}
+                  />
+
+                  <div
+                    onClick={() => fileInputRef.current?.click()}
+                    className={`border border-dashed rounded-lg py-3 px-3 text-center transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                      isDraggingOver
+                        ? 'border-indigo-500 bg-indigo-500/15 text-indigo-300'
+                        : 'border-zinc-700/80 hover:border-indigo-500/60 bg-zinc-900/90 text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    <Icons.Upload className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                    <span className="text-[11px] font-medium">Drop gambar atau klik unggah</span>
+                  </div>
+
+                  {slides.length > 0 ? (
+                    <div className="space-y-1.5">
+                      {slides.map((slide, idx) => (
+                        <div
+                          key={slide.id}
+                          draggable
+                          onDragStart={() => setDraggedIndex(idx)}
+                          onDragOver={(e) => e.preventDefault()}
+                          onDrop={() => {
+                            if (draggedIndex !== null) {
+                              moveSlide(draggedIndex, idx);
+                              setDraggedIndex(null);
+                            }
+                          }}
+                          onClick={() => { setIsPlaying(false); setCurrentTime(idx * slideDuration + 0.01); }}
+                          className={`flex items-center gap-2 p-1.5 rounded-lg border transition-all cursor-pointer ${
+                            idx === activeSlideIndex ? 'bg-indigo-950/50 border-indigo-500/60' : 'bg-zinc-900/90 border-zinc-800/90 hover:border-zinc-700'
+                          }`}
+                        >
+                          <Icons.Grip className="w-3 h-3 text-zinc-600 shrink-0 cursor-grab" />
+                          <span className="text-[10px] font-mono text-zinc-500 w-4 text-center shrink-0">{idx + 1}</span>
+                          <div className="w-8 h-8 rounded bg-zinc-950 border border-zinc-800 overflow-hidden shrink-0 flex items-center justify-center">
+                            <img src={slide.url} alt={slide.name} className="w-full h-full object-contain" />
+                          </div>
+                          <p className="flex-1 min-w-0 text-[11px] font-medium text-zinc-200 truncate">{slide.name}</p>
+                          <div className="flex items-center shrink-0" onClick={(e) => e.stopPropagation()}>
+                            <button onClick={() => moveSlide(idx, idx - 1)} disabled={idx === 0} className="p-1 rounded hover:bg-zinc-800 text-zinc-500 hover:text-white disabled:opacity-25 cursor-pointer">
+                              <Icons.ArrowUp className="w-3 h-3" />
+                            </button>
+                            <button onClick={() => moveSlide(idx, idx + 1)} disabled={idx === slides.length - 1} className="p-1 rounded hover:bg-zinc-800 text-zinc-500 hover:text-white disabled:opacity-25 cursor-pointer">
+                              <Icons.ArrowDown className="w-3 h-3" />
+                            </button>
+                            <button onClick={() => removeSlide(slide.id)} className="p-1 rounded hover:bg-red-950/60 text-zinc-500 hover:text-red-400 cursor-pointer">
+                              <Icons.Trash className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="py-8 text-center text-[11px] text-zinc-500">Belum ada file gambar.</div>
+                  )}
+                </div>
+              </aside>
+
+              {/* Sub-Kolom Pengaturan */}
+              <aside className="flex flex-col md:h-full overflow-y-auto bg-zinc-900/30">
+                <div className="h-11 px-3.5 border-b border-zinc-800/80 flex items-center shrink-0">
+                  <h2 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
+                    <Icons.Sliders className="w-3.5 h-3.5 text-indigo-400" />
+                    PENGATURAN
+                  </h2>
+                </div>
+
+                <div className="p-3.5 space-y-4">
+                  {/* Background */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[11px] font-medium text-zinc-400 flex items-center gap-1.5">
+                        <Icons.Layers className="w-3 h-3 text-indigo-400" />
+                        Background
+                      </label>
+                      {bgType === 'custom' && (
+                        <button onClick={() => bgInputRef.current?.click()} className="text-[10px] text-indigo-400 hover:text-indigo-300 cursor-pointer">
+                          Ganti Gambar
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <button
+                        onClick={() => setBgType('white')}
+                        className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg border text-[11px] font-medium cursor-pointer ${
+                          bgType === 'white' ? 'bg-indigo-950/50 border-indigo-500 text-white' : 'bg-zinc-900 border-zinc-800 text-zinc-400'
+                        }`}
+                      >
+                        <span className="w-3 h-3 rounded-sm bg-white border border-zinc-400 shrink-0" />
+                        <span>Putih</span>
+                      </button>
+
+                      <button
+                        onClick={() => setBgType('checkerboard')}
+                        className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg border text-[11px] font-medium cursor-pointer ${
+                          bgType === 'checkerboard' ? 'bg-indigo-950/50 border-indigo-500 text-white' : 'bg-zinc-900 border-zinc-800 text-zinc-400'
+                        }`}
+                      >
+                        <span
+                          className="w-3 h-3 rounded-sm border border-zinc-500 shrink-0"
+                          style={{
+                            backgroundImage: 'linear-gradient(45deg, #a1a1aa 25%, transparent 25%), linear-gradient(-45deg, #a1a1aa 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #a1a1aa 75%), linear-gradient(-45deg, transparent 75%, #a1a1aa 75%)',
+                            backgroundSize: '6px 6px',
+                            backgroundPosition: '0 0, 0 3px, 3px -3px, -3px 0px',
+                            backgroundColor: '#ffffff'
+                          }}
+                        />
+                        <span>Transparan</span>
+                      </button>
+
+                      <button
+                        onClick={() => bgInputRef.current?.click()}
+                        className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg border text-[11px] font-medium cursor-pointer ${
+                          bgType === 'custom' ? 'bg-indigo-950/50 border-indigo-500 text-white' : 'bg-zinc-900 border-zinc-800 text-zinc-400'
+                        }`}
+                      >
+                        {customBgUrl ? <img src={customBgUrl} alt="BG" className="w-3 h-3 rounded-sm object-cover shrink-0" /> : <Icons.Plus className="w-3 h-3 text-zinc-400 shrink-0" />}
+                        <span>Gambar</span>
+                      </button>
+                      <input ref={bgInputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handleCustomBgUpload} />
+                    </div>
+                  </div>
+
+                  <hr className="border-zinc-800/70" />
+
+                  {/* Durasi Slide */}
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between items-center text-[11px]">
+                      <label className="text-zinc-400 font-medium">Durasi / Slide</label>
+                      <span className="font-mono text-indigo-400 font-semibold">{slideDuration.toFixed(1)}s</span>
+                    </div>
+                    <input
+                      type="range" min="0.2" max="5.0" step="0.1" value={slideDuration}
+                      onChange={(e) => { setSlideDuration(parseFloat(e.target.value)); setCurrentTime(0); }}
+                      className="w-full h-1.5 bg-zinc-800 rounded-lg accent-indigo-500 cursor-pointer"
+                    />
+                  </div>
+
+                  {/* Transisi */}
+                  <div className="space-y-2">
+                    <label className="text-[11px] text-zinc-400 font-medium block">Transisi</label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        onClick={() => setTransitionType('cut')}
+                        className={`py-1.5 px-2.5 rounded-lg border text-[11px] font-medium cursor-pointer ${
+                          transitionType === 'cut' ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-zinc-900 border-zinc-800 text-zinc-400'
+                        }`}
+                      >
+                        Cut
+                      </button>
+                      <button
+                        onClick={() => setTransitionType('crossfade')}
+                        className={`py-1.5 px-2.5 rounded-lg border text-[11px] font-medium cursor-pointer ${
+                          transitionType === 'crossfade' ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-zinc-900 border-zinc-800 text-zinc-400'
+                        }`}
+                      >
+                        Crossfade
+                      </button>
+                    </div>
+                    {transitionType === 'crossfade' && (
+                      <div className="pt-1 space-y-1">
+                        <div className="flex justify-between items-center text-[11px]">
+                          <span className="text-zinc-500">Durasi Fade</span>
+                          <span className="font-mono text-indigo-400">{Math.min(transitionDuration, slideDuration * 0.45).toFixed(2)}s</span>
+                        </div>
+                        <input
+                          type="range" min="0.1" max="1.5" step="0.05" value={transitionDuration}
+                          onChange={(e) => setTransitionDuration(parseFloat(e.target.value))}
+                          className="w-full h-1.5 bg-zinc-800 rounded-lg accent-indigo-500 cursor-pointer"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <hr className="border-zinc-800/70" />
+
+                  {/* Skala Gambar */}
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between items-center text-[11px]">
+                      <label className="text-zinc-400 font-medium">Skala Gambar</label>
+                      <span className="font-mono text-zinc-300">{paddingPercent}%</span>
+                    </div>
+                    <input
+                      type="range" min="60" max="100" step="2" value={paddingPercent}
+                      onChange={(e) => setPaddingPercent(parseInt(e.target.value, 10))}
+                      className="w-full h-1.5 bg-zinc-800 rounded-lg accent-indigo-500 cursor-pointer"
+                    />
+                  </div>
+
+                  <hr className="border-zinc-800/70" />
+
+                  {/* Logo Pojok Kiri Atas */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[11px] font-medium text-zinc-400 flex items-center gap-1.5">
+                        <Icons.Type className="w-3 h-3 text-indigo-400" />
+                        Logo Kiri Atas
+                      </label>
+                      {logoType === 'image' && (
+                        <button onClick={() => logoInputRef.current?.click()} className="text-[10px] text-indigo-400 hover:text-indigo-300 cursor-pointer">
+                          Ganti Logo
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <button
+                        onClick={() => setLogoType('none')}
+                        className={`py-1.5 px-2 rounded-lg border text-[11px] font-medium cursor-pointer ${
+                          logoType === 'none' ? 'bg-indigo-950/50 border-indigo-500 text-white' : 'bg-zinc-900 border-zinc-800 text-zinc-400'
+                        }`}
+                      >
+                        Tanpa
+                      </button>
+                      <button
+                        onClick={() => setLogoType('text')}
+                        className={`py-1.5 px-2 rounded-lg border text-[11px] font-medium cursor-pointer ${
+                          logoType === 'text' ? 'bg-indigo-950/50 border-indigo-500 text-white' : 'bg-zinc-900 border-zinc-800 text-zinc-400'
+                        }`}
+                      >
+                        Teks
+                      </button>
+                      <button
+                        onClick={() => (logoImg ? setLogoType('image') : logoInputRef.current?.click())}
+                        className={`flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg border text-[11px] font-medium cursor-pointer ${
+                          logoType === 'image' ? 'bg-indigo-950/50 border-indigo-500 text-white' : 'bg-zinc-900 border-zinc-800 text-zinc-400'
+                        }`}
+                      >
+                        {logoUrl ? <img src={logoUrl} alt="Logo" className="w-3.5 h-3.5 rounded-sm object-contain shrink-0" /> : <Icons.Plus className="w-3 h-3 text-zinc-400 shrink-0" />}
+                        <span>Logo</span>
+                      </button>
+                      <input ref={logoInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/svg+xml" className="hidden" onChange={handleLogoUpload} />
+                    </div>
+
+                    {logoType === 'text' && (
+                      <div className="flex items-center gap-1.5 pt-0.5">
+                        <input
+                          type="text" value={logoText} onChange={(e) => setLogoText(e.target.value)}
+                          placeholder="Masukkan teks logo..."
+                          className="flex-1 min-w-0 bg-zinc-900 border border-zinc-800 focus:border-indigo-500 rounded-lg px-2.5 py-1.5 text-[11px] text-zinc-200 placeholder-zinc-600 outline-none"
+                        />
+                        <input
+                          type="color" value={logoTextColor} onChange={(e) => setLogoTextColor(e.target.value)}
+                          className="w-7 h-7 rounded bg-zinc-900 border border-zinc-800 cursor-pointer shrink-0 p-0.5"
+                        />
+                      </div>
+                    )}
+
+                    {logoType !== 'none' && (
+                      <div className="pt-0.5 space-y-1">
+                        <div className="flex justify-between items-center text-[11px]">
+                          <span className="text-zinc-500">Ukuran Logo</span>
+                          <span className="font-mono text-zinc-300">{logoSize}%</span>
+                        </div>
+                        <input
+                          type="range" min="6" max="30" step="1" value={logoSize}
+                          onChange={(e) => setLogoSize(parseInt(e.target.value, 10))}
+                          className="w-full h-1.5 bg-zinc-800 rounded-lg accent-indigo-500 cursor-pointer"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </aside>
+            </div>
+
+            {/* Area Preview Canvas */}
+            <main className="flex-1 bg-zinc-950 flex flex-col items-center justify-between p-4 sm:p-6 overflow-y-auto">
+              <div className="w-full max-w-[600px] flex items-center justify-between text-xs text-zinc-400 mb-3">
+                <div className="flex items-center gap-2">
+                  <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="font-medium text-zinc-300">Preview</span>
+                </div>
+                <div className="font-mono text-[11px] bg-zinc-900 border border-zinc-800 px-2.5 py-1 rounded-md">
+                  {slides.length > 0 ? `Slide ${activeSlideIndex + 1}/${slides.length} • ${totalDuration.toFixed(1)}s` : '2000 × 2000 px'}
+                </div>
+              </div>
+
+              <div className="flex-1 w-full flex items-center justify-center min-h-[260px]">
+                <div className="relative aspect-square w-full max-w-[min(64vh,560px)] rounded-xl overflow-hidden shadow-2xl shadow-black/80 border border-zinc-800 bg-zinc-900 flex items-center justify-center">
+                  <canvas ref={canvasRef} width={CANVAS_SIZE} height={CANVAS_SIZE} className="w-full h-full block object-contain" />
+                  {slides.length === 0 && (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-zinc-950/65 backdrop-blur-[2px] p-6 text-center pointer-events-none">
+                      <div className="w-12 h-12 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-center mb-3 shadow-lg">
+                        <Icons.Image className="w-6 h-6 text-zinc-500" />
+                      </div>
+                      <p className="text-xs font-medium text-zinc-300">Canvas Siap (2000 × 2000 px)</p>
+                      <p className="text-[11px] text-zinc-500 mt-1 max-w-xs">Tambahkan gambar di panel kiri untuk memulai pratinjau animasi.</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="w-full max-w-[600px] mt-4 bg-zinc-900/90 border border-zinc-800/90 rounded-xl p-3 shadow-xl space-y-2.5">
+                <div className="flex items-center gap-3">
+                  <span className="text-[11px] font-mono text-zinc-400 w-10 text-right">{currentTime.toFixed(1)}s</span>
+                  <input
+                    type="range" min="0" max={Math.max(0.1, totalDuration)} step="0.01"
+                    disabled={slides.length === 0}
+                    value={Math.min(currentTime, totalDuration)}
+                    onChange={(e) => { setIsPlaying(false); setCurrentTime(parseFloat(e.target.value)); }}
+                    className="flex-1 h-1.5 bg-zinc-800 rounded-lg accent-indigo-500 cursor-pointer disabled:opacity-40"
+                  />
+                  <span className="text-[11px] font-mono text-zinc-500 w-10">{totalDuration.toFixed(1)}s</span>
+                </div>
+
+                <div className="flex items-center justify-center gap-3">
+                  <button
+                    onClick={() => { setIsPlaying(false); setCurrentTime(0); }}
+                    disabled={slides.length === 0}
+                    className="p-2 rounded-lg bg-zinc-800/90 hover:bg-zinc-700 text-zinc-300 disabled:opacity-40 cursor-pointer"
+                  >
+                    <Icons.RotateCcw className="w-4 h-4" />
+                  </button>
+
+                  <button
+                    onClick={() => {
+                      if (!slides.length) return;
+                      if (currentTime >= totalDuration - 0.05) setCurrentTime(0);
+                      setIsPlaying((p) => !p);
+                    }}
+                    disabled={slides.length === 0}
+                    className="flex items-center gap-2 px-5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:bg-zinc-800 disabled:text-zinc-500 text-white font-semibold text-xs shadow-md shadow-indigo-600/20 cursor-pointer"
+                  >
+                    {isPlaying ? <><Icons.Pause className="w-3.5 h-3.5" /><span>Pause</span></> : <><Icons.Play className="w-3.5 h-3.5" /><span>Play</span></>}
+                  </button>
+                </div>
+              </div>
+            </main>
+          </div>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
