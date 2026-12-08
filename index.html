@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#09090b" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="SquareMotion" />
-  <title>SquareMotion Studio — 2000×2000 Slideshow Maker</title>
+  <meta name="apple-mobile-web-app-title" content="CCG Clipart Motion" />
+  <title>CCG Clipart Motion — 2000×2000 Slideshow Maker</title>
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -95,8 +95,8 @@
 
       // 2. Pasang Web App Manifest agar browser memunculkan prompt "Install App"
       const manifestData = {
-        name: 'SquareMotion Studio - 2000x2000 Slideshow Maker',
-        short_name: 'SquareMotion',
+        name: 'CCG Clipart Motion - 2000x2000 Slideshow Maker',
+        short_name: 'CCG Clipart Motion',
         description: 'Aplikasi pembuat video slideshow animasi persegi 2000x2000px offline.',
         start_url: window.location.href,
         display: 'standalone',
@@ -324,13 +324,13 @@
       const [customBgUrl, setCustomBgUrl] = useState(null);
       const [customBgImg, setCustomBgImg] = useState(null);
 
-      const [slideDuration, setSlideDuration] = useState(1.2);
-      const [transitionType, setTransitionType] = useState('crossfade');
+      const [slideDuration, setSlideDuration] = useState(0.3);
+      const [transitionType, setTransitionType] = useState('cut');
       const [transitionDuration, setTransitionDuration] = useState(0.35);
       const [paddingPercent, setPaddingPercent] = useState(92);
 
-      const [logoType, setLogoType] = useState('none');
-      const [logoText, setLogoText] = useState('');
+      const [logoType, setLogoType] = useState('text');
+      const [logoText, setLogoText] = useState('PaperFoxPNG');
       const [logoTextColor, setLogoTextColor] = useState('#18181B');
       const [logoUrl, setLogoUrl] = useState(null);
       const [logoImg, setLogoImg] = useState(null);
@@ -628,7 +628,7 @@
                 <Icons.Film className="w-4 h-4 text-white" />
               </div>
               <div className="flex items-center gap-2">
-                <h1 className="text-sm font-bold tracking-tight text-white">SquareMotion Studio</h1>
+                <h1 className="text-sm font-bold tracking-tight text-white">CCG Clipart Motion</h1>
                 <span className="hidden sm:inline-block text-[11px] font-mono text-zinc-400 bg-zinc-800/80 px-2 py-0.5 rounded border border-zinc-700/60">
                   2000×2000 PX
                 </span>
@@ -698,7 +698,7 @@
                     <Icons.Smartphone className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-bold text-white">Install SquareMotion Studio</h3>
+                    <h3 className="text-sm font-bold text-white">Install CCG Clipart Motion</h3>
                     <p className="text-[11px] text-zinc-400">Jalankan seperti aplikasi native & 100% offline</p>
                   </div>
                 </div>
