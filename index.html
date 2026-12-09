@@ -193,6 +193,7 @@
       ArrowDown: (p) => <Icon {...p} path={<><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></>} />,
       Trash: (p) => <Icon {...p} path={<><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></>} />,
       Grip: (p) => <Icon {...p} path={<><circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/></>} />,
+      Shuffle: (p) => <Icon {...p} path={<><path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22"/><path d="m18 2 4 4-4 4"/><path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2"/><path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8"/><path d="m18 14 4 4-4 4"/></>} />,
       Check: (p) => <Icon {...p} path={<><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></>} />,
       WifiOff: (p) => <Icon {...p} path={<><line x1="2" x2="22" y1="2" y2="22"/><path d="M8.5 16.5a5 5 0 0 1 7 0"/><path d="M2 8.82a15 15 0 0 1 4.17-2.65"/><path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"/><path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"/><path d="M5 13a10 10 0 0 1 5.24-2.76"/><line x1="12" x2="12.01" y1="20" y2="20"/></>} />
     };
@@ -479,6 +480,35 @@
         });
       };
 
+      const shuffleSlides = () => {
+        if (slides.length < 2) return;
+        setSlides((prev) => {
+          const arr = [...prev];
+          // Fisher-Yates shuffle
+          for (let i = arr.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [arr[i], arr[j]] = [arr[j], arr[i]];
+          }
+          // Pastikan urutan baru berbeda dari urutan sebelumnya jika memungkinkan
+          if (arr.every((item, idx) => item.id === prev[idx].id)) {
+            [arr[0], arr[1]] = [arr[1], arr[0]];
+          }
+          return arr;
+        });
+        setCurrentTime(0);
+        notify('success', 'Urutan gambar berhasil diacak!');
+      };
+
+      const sortSlidesNatural = () => {
+        if (slides.length < 2) return;
+        setSlides((prev) => {
+          const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+          return [...prev].sort((a, b) => collator.compare(a.name, b.name));
+        });
+        setCurrentTime(0);
+        notify('success', 'Urutan gambar dirapikan sesuai nama file.');
+      };
+
       const removeSlide = (id) => {
         setSlides((prev) => {
           const target = prev.find((s) => s.id === id);
@@ -728,7 +758,26 @@
                     <Icons.Image className="w-3.5 h-3.5 text-indigo-400" />
                     FILE ({slides.length})
                   </h2>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
+                    {slides.length > 1 && (
+                      <>
+                        <button
+                          onClick={shuffleSlides}
+                          title="Acak urutan gambar"
+                          className="flex items-center gap-1 px-2 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700/80 text-[11px] font-medium cursor-pointer"
+                        >
+                          <Icons.Shuffle className="w-3 h-3 text-indigo-400" />
+                          <span>Acak</span>
+                        </button>
+                        <button
+                          onClick={sortSlidesNatural}
+                          title="Urutkan kembali sesuai nama file (A-Z)"
+                          className="px-1.5 py-1 rounded-md text-[10px] text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+                        >
+                          A-Z
+                        </button>
+                      </>
+                    )}
                     {slides.length > 0 && (
                       <button
                         onClick={() => {
@@ -737,7 +786,7 @@
                           setIsPlaying(false);
                           setCurrentTime(0);
                         }}
-                        className="text-[11px] text-zinc-500 hover:text-red-400 cursor-pointer"
+                        className="text-[11px] text-zinc-500 hover:text-red-400 cursor-pointer px-1"
                       >
                         Reset
                       </button>
